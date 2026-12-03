@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.17.0] - 2026-12-03
+
 ### Added
 - `mcp.ServerInfo.Instructions` is sent as the initialize result's
   `instructions`, text clients may add to the model's context on how to use
