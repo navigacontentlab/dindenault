@@ -78,9 +78,13 @@ func WithPublicTools(names ...string) AuthOption {
 // MCP handler. Requests with no token or an invalid token are rejected with
 // HTTP 401 before any tool logic runs.
 //
-// The methods "initialize", "notifications/initialized", and "tools/list" are
-// exempt from authentication — they carry no user data and agents use them
-// for discovery before a token is available. For MCP clients that log the
+// The methods "initialize", "notifications/initialized", "tools/list",
+// "prompts/list" and, for skills (Server.WithSkills), "skills/list",
+// "skills/get", "resources/list" and "resources/read" are exempt from
+// authentication — they carry no user data and agents use them for discovery
+// before a token is available. The only resources a Server serves are its
+// skills' files. "prompts/get" needs a token like "tools/call", since a
+// prompt's Messages may call services as the user. For MCP clients that log the
 // user in themselves (Claude, VS Code), use WithChallenge instead: it requires
 // a token on every request and answers with the challenge that starts the
 // client's OAuth login.
@@ -147,7 +151,8 @@ func AuthMiddleware(logger *slog.Logger, jwks *navigaid.JWKS, next http.Handler,
 		_ = json.Unmarshal(body, &peek)
 
 		switch peek.Method {
-		case methodInitialize, "notifications/initialized", methodPing, methodDiscover, methodToolsList:
+		case methodInitialize, "notifications/initialized", methodPing, methodDiscover, methodToolsList,
+			methodPromptsList, methodSkillsList, methodSkillsGet, methodResourcesList, methodResourcesRead:
 			if cfg.metadataURL == nil {
 				next.ServeHTTP(w, r)
 

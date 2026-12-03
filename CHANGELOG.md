@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `mcp.ServerInfo.Instructions` is sent as the initialize result's
+  `instructions`, text clients may add to the model's context on how to use
+  the server's tools together. Omitted when empty.
+- Skills over MCP (extension `io.modelcontextprotocol/skills`):
+  `mcp.ParseSkills`/`mcp.MustParseSkills` read Agent Skills from an `fs.FS`,
+  and `Server.WithSkills` (`dindenault.WithMCPSkills`) serves them through
+  `skills/list`, `skills/get`, `resources/list` and `resources/read`, with
+  the `resources` capability and the extension declared in `initialize` and
+  `server/discover`.
+- Prompts: `mcp.Prompt` and `Server.WithPrompts` (`dindenault.WithMCPPrompts`)
+  answer `prompts/list` and `prompts/get` and declare the `prompts`
+  capability.
+- `mcp.AuthMiddleware` without `WithChallenge` lets `prompts/list` and the
+  skill and resource methods through without a token, like `tools/list`.
+  `prompts/get` needs one.
+
+### Changed
+- `go.yaml.in/yaml/v3` is a direct dependency (`SKILL.md` frontmatter).
+
 ## [1.16.0] - 2026-11-25
 
 ### Added

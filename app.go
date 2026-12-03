@@ -129,6 +129,10 @@ type App struct {
 	// run, so WithMCPServerInfo works regardless of option order.
 	mcpInfo    mcp.ServerInfo
 	mcpServers []*mcp.Server
+	// mcpSkills and mcpPrompts are applied like mcpInfo (WithMCPSkills,
+	// WithMCPPrompts).
+	mcpSkills  mcp.Skills
+	mcpPrompts []mcp.Prompt
 	// mcpInputKey and mcpInputTTL are applied like mcpInfo (WithMCPInputRequired).
 	mcpInputKey []byte
 	mcpInputTTL time.Duration
@@ -174,6 +178,8 @@ func New(logger *slog.Logger, options ...Option) *App {
 
 	for _, server := range app.mcpServers {
 		server.WithInfo(app.mcpInfo)
+		server.WithSkills(app.mcpSkills)
+		server.WithPrompts(app.mcpPrompts...)
 
 		if app.mcpInputKey != nil {
 			server.WithInputRequired(app.mcpInputKey, app.mcpInputTTL)
