@@ -183,3 +183,14 @@ func WithMCPPrompts(prompts ...mcp.Prompt) Option {
 		a.mcpPrompts = prompts
 	}
 }
+
+// WithMCPUIResources makes the MCP servers mounted by WithMCP and WithMCPAuth
+// serve MCP Apps pages (extension io.modelcontextprotocol/ui): HTML a tool
+// points to with mcp.Tool.UI, which hosts that support MCP Apps show with the
+// tool's result. The option may appear before or after WithMCP/WithMCPAuth.
+// See mcp.Server.WithUIResources.
+func WithMCPUIResources(resources ...mcp.UIResource) Option {
+	return func(a *App) {
+		a.mcpUIResources = resources
+	}
+}

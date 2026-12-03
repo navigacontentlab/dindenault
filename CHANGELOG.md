@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- MCP Apps (extension `io.modelcontextprotocol/ui`): `mcp.Tool.UI`
+  (`mcp.ToolUI`) links a tool to an HTML page, sent as `_meta.ui` in
+  `tools/list`, and `Server.WithUIResources` (`dindenault.WithMCPUIResources`)
+  serves `mcp.UIResource` pages through `resources/list` and `resources/read`
+  as `text/html;profile=mcp-app`, with their CSP, border and domain as
+  `_meta.ui`, and declares the extension. A tool with a UI also sends a
+  `Handler`'s JSON object as `structuredContent`.
+- `mcp.Input.SupportsUI` reports whether a 2026-07-28 request's client
+  capabilities declare MCP Apps.
+
 ## [1.17.0] - 2026-12-03
 
 ### Added

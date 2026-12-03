@@ -1191,6 +1191,37 @@ app := dindenault.New(logger,
 
 The server declares the `prompts` capability and answers `prompts/list` and `prompts/get`. Required arguments are checked before `Messages` runs, and `ctx` carries the caller's Authorization like a tool handler's. `prompts/list` is discovery and passes `mcp.AuthMiddleware` without a token (unless `WithChallenge`); `prompts/get` needs one, like `tools/call`.
 
+### MCP Apps
+
+[MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) (extension `io.modelcontextprotocol/ui`) lets a tool point to an HTML page that the host shows in a sandboxed iframe with the tool's result: a form, a list to tick, cards. Claude, Claude Desktop and VS Code show them; Claude Code and other hosts without the extension ignore the link and show the text result.
+
+```go
+//go:embed choices.html
+var choicesHTML string
+
+pick := mcp.Tool{
+    Name:    "pick_section",
+    UI:      &mcp.ToolUI{ResourceURI: "ui://my-server/choices"},
+    Handler: pickSection, // returns a JSON object, and text hosts read it too
+}
+
+app := dindenault.New(logger,
+    dindenault.WithMCPUIResources(mcp.UIResource{
+        URI:  "ui://my-server/choices",
+        Name: "choices",
+        HTML: choicesHTML,
+    }),
+    dindenault.WithMCPAuth("/mcp", logger, imasURL, nil, pick),
+)
+```
+
+- The tool's `_meta.ui` in `tools/list` carries `ResourceURI` and, when set, `Visibility` (`mcp.VisibilityModel`, `mcp.VisibilityApp`). A tool only for its app is left out of the model's list by the host, but the server still answers it: check its input like any tool's.
+- Pages are served by `resources/list` and `resources/read` as `text/html;profile=mcp-app`, next to any skill files, and the server declares the extension. A page's `CSP`, `PrefersBorder` and `Domain` go out as its `_meta.ui`. Without `CSP` the host lets the page load nothing from elsewhere, so bundle its scripts and styles.
+- With a UI, a `Handler`'s JSON object is also sent as the result's `structuredContent`, where the page reads it. The text block stays: hosts without apps, and the model, read that.
+- The page calls tools through the host, with the user's own credentials; it never sees a token. `resources/read` passes `mcp.AuthMiddleware` without a token (unless `WithChallenge`), since a page is fixed and its data comes from tools.
+- `mcp.InputFromContext(ctx).SupportsUI()` tells a handler whether the client declared MCP Apps. Only 2026-07-28 requests carry client capabilities, so it is false on older revisions even in hosts that show apps. Send the UI either way.
+- `WithUIResources` panics on a URI without `ui://`, an empty name or page, a URI given twice, and a tool whose UI points to no registered page.
+
 ### Note on Global Interceptors
 
 MCP handlers are plain HTTP handlers and are automatically registered

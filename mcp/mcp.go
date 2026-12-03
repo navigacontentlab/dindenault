@@ -227,6 +227,14 @@ type Tool struct {
 	// ContentHandler is invoked instead of Handler when set, for a result of
 	// several content blocks, such as text and an image. Set one of the two.
 	ContentHandler ContentHandler
+
+	// UI optionally links the tool to an MCP Apps page (a UIResource given
+	// to WithUIResources), sent as _meta.ui in tools/list. A host that
+	// supports MCP Apps shows the page with the tool's result; others show
+	// the text result, so the tool must still return one. With a UI, a
+	// Handler's JSON object is also sent as the result's structuredContent,
+	// where the page reads it.
+	UI *ToolUI
 }
 
 // ToolAnnotations describes a tool's behavior as defined by the MCP spec.
@@ -285,6 +293,9 @@ type Server struct {
 	promptMap map[string]*Prompt
 	// signer signs requestState; nil until WithInputRequired.
 	signer *stateSigner
+	// uiResources are the MCP Apps pages (WithUIResources).
+	uiResources []UIResource
+	uiMap       map[string]*UIResource
 }
 
 // ServerInfo identifies the server to clients in the initialize response
@@ -520,6 +531,7 @@ func (s *Server) handleToolsList(w http.ResponseWriter, req *jsonRPCRequest, mod
 			Description: t.Description,
 			InputSchema: schema,
 			Annotations: t.Annotations,
+			Meta:        toolMeta(&t),
 		})
 	}
 
@@ -634,8 +646,9 @@ func (s *Server) handleToolsCall(ctx context.Context, w http.ResponseWriter, req
 
 	s.emitAudit(ctx, start, tool, params.Name, args, size, OutcomeOK, "")
 	writeResult(w, req.ID, toolsCallResult{
-		ResultType: resultType,
-		Content:    content,
+		ResultType:        resultType,
+		Content:           content,
+		StructuredContent: structuredContent(tool, content),
 	})
 }
 
@@ -651,7 +664,7 @@ func (s *Server) callInput(
 		return Input{}, true
 	}
 
-	in := Input{canElicit: s.signer != nil && clientCanElicitForm(params.Meta)}
+	in := Input{canElicit: s.signer != nil && clientCanElicitForm(params.Meta), ui: clientSupportsUI(params.Meta)}
 
 	refuse := func(msg string) (Input, bool) {
 		s.emitAudit(ctx, start, tool, params.Name, args, 0, OutcomeInvalidParams, msg)
@@ -777,6 +790,7 @@ type toolDefinition struct {
 	Description string           `json:"description"`
 	InputSchema json.RawMessage  `json:"inputSchema"`
 	Annotations *ToolAnnotations `json:"annotations,omitempty"`
+	Meta        map[string]any   `json:"_meta,omitempty"`
 }
 
 type toolsListResult struct {
@@ -797,9 +811,10 @@ type toolsCallParams struct {
 }
 
 type toolsCallResult struct {
-	ResultType string    `json:"resultType,omitempty"`
-	Content    []Content `json:"content"`
-	IsError    bool      `json:"isError,omitempty"`
+	ResultType        string          `json:"resultType,omitempty"`
+	Content           []Content       `json:"content"`
+	StructuredContent json.RawMessage `json:"structuredContent,omitempty"`
+	IsError           bool            `json:"isError,omitempty"`
 }
 
 // ── Response helpers ───────────────────────────────────────────────────────────
