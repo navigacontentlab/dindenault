@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.18.0] - 2026-12-03
+
 ### Added
 - MCP Apps (extension `io.modelcontextprotocol/ui`): `mcp.Tool.UI`
   (`mcp.ToolUI`) links a tool to an HTML page, sent as `_meta.ui` in
