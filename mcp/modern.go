@@ -158,7 +158,7 @@ func (s *Server) handleDiscover(w http.ResponseWriter, req *jsonRPCRequest) {
 	writeResult(w, req.ID, discoverResult{
 		ResultType:        resultComplete,
 		SupportedVersions: modernProtocolVersions,
-		Capabilities:      serverCapabilities{Tools: &toolsCapability{}},
+		Capabilities:      s.capabilities(),
 		Meta:              map[string]any{metaServerInfo: s.info()},
 		TTLMillis:         listTTLMillis,
 		CacheScope:        cacheScopePublic,

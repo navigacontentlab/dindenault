@@ -1109,17 +1109,20 @@ What the server does **not** do, and the `2025-06-18`/`2025-11-25` transport spe
 ```go
 app := dindenault.New(logger,
     dindenault.WithMCPServerInfo(mcp.ServerInfo{
-        Name:        "my-service",
-        Version:     version, // e.g. injected with -ldflags
-        Description: "Search and edit my content",
-        WebsiteURL:  "https://example.com/my-service",
-        Icons: []mcp.Icon{
+        Name:         "my-service",
+        Version:      version, // e.g. injected with -ldflags
+        Description:  "Search and edit my content",
+        WebsiteURL:   "https://example.com/my-service",
+        Instructions: "Find concepts with find_concepts before filtering search by them.",
+        Icons:        []mcp.Icon{
             {Src: "https://example.com/icon.png", MimeType: "image/png", Sizes: []string{"256x256"}},
         },
     }),
     dindenault.WithMCPAuth("/mcp", logger, imasURL, nil, tools...),
 )
 ```
+
+`Instructions` is text for the model on how to use the tools together: the concepts behind them, which tool to call first, what an empty result can mean. It is sent as the initialize result's top-level `instructions` (spec `2025-03-26` and later, beside `serverInfo`, not in it), and clients may add it to the system prompt. Keep each tool's own rules in its description; instructions are for what spans tools. The stateless `server/discover` does not carry them.
 
 `WebsiteURL` and `Icons` are the `websiteUrl` and `icons` of spec `2025-11-25`. An icon's `Src` must be an `https:` or `data:` URI that the client can fetch without a token, so serve it outside the `/mcp` auth.
 
@@ -1133,6 +1136,60 @@ app := dindenault.New(logger,
     dindenault.WithService("/mcp", server),
 )
 ```
+
+### Skills
+
+[Skills over MCP](https://modelcontextprotocol.io/extensions/skills/overview) (extension `io.modelcontextprotocol/skills`) serves [Agent Skills](https://agentskills.io/specification): workflow instructions the model picks by name and description and loads only when it needs them. Use a skill for what spans several tools (which tool to call first, what a field means, what an empty result says) and keep each tool's own rules in its description.
+
+Each top-level directory of the file system is one skill. It holds a `SKILL.md` whose frontmatter has `name`, equal to the directory name, and `description`. Every other file under the directory is a supporting file, so keep only what the model may read there:
+
+```
+skills/
+  archive-search/
+    SKILL.md
+    references/fields.md
+```
+
+```go
+//go:embed skills
+var skillFiles embed.FS
+
+sub, _ := fs.Sub(skillFiles, "skills")
+
+app := dindenault.New(logger,
+    dindenault.WithMCPSkills(mcp.MustParseSkills(sub)),
+    dindenault.WithMCPAuth("/mcp", logger, imasURL, nil, tools...),
+)
+```
+
+The server then declares the `resources` capability and the extension, answers `skills/list` and `skills/get` with each skill's frontmatter and a manifest of its files (SHA-256 digest and size), and serves the files through `resources/list` and `resources/read` as `skill://<name>/<path>`. `ParseSkills` refuses a skill that breaks the Agent Skills naming rules or the extension's limits (512 files, 16 MiB). The extension is specified against the stateless `2026-07-28` revision; the methods are answered on the `initialize`-based revisions too, where a client that does not know the extension sees the files as plain resources. To point the model at a skill from the server's `Instructions`, name its URI, e.g. `skill://archive-search/SKILL.md`.
+
+Without `WithChallenge`, `mcp.AuthMiddleware` lets the skill and resource methods through without a token, like `tools/list`: skills are fixed content with no user data.
+
+### Prompts
+
+Prompts are templates the user picks from the client's menu (a slash command or the "+" menu); the model does not choose them. They suit recurring tasks a user starts by name:
+
+```go
+similar := mcp.Prompt{
+    Name:        "similar_articles",
+    Title:       "Similar articles",
+    Description: "Find articles like a given one",
+    Arguments:   []mcp.PromptArgument{{Name: "uuid", Description: "The article's uuid", Required: true}},
+    Messages: func(ctx context.Context, args map[string]string) ([]mcp.PromptMessage, error) {
+        return []mcp.PromptMessage{
+            mcp.UserMessage("Fetch article " + args["uuid"] + " and find similar articles from the last month."),
+        }, nil
+    },
+}
+
+app := dindenault.New(logger,
+    dindenault.WithMCPPrompts(similar),
+    dindenault.WithMCPAuth("/mcp", logger, imasURL, nil, tools...),
+)
+```
+
+The server declares the `prompts` capability and answers `prompts/list` and `prompts/get`. Required arguments are checked before `Messages` runs, and `ctx` carries the caller's Authorization like a tool handler's. `prompts/list` is discovery and passes `mcp.AuthMiddleware` without a token (unless `WithChallenge`); `prompts/get` needs one, like `tools/call`.
 
 ### Note on Global Interceptors
 

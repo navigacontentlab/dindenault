@@ -235,6 +235,33 @@ func TestServerWithInfo_EmptyFieldsKeepWhatNewServerSet(t *testing.T) {
 	}, initializeServerInfo(t, server))
 }
 
+func initializeResult(t *testing.T, server *mcp.Server) map[string]any {
+	t.Helper()
+
+	rr := post(t, server, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`)
+	result, ok := decodeResponse(t, rr.Body)["result"].(map[string]any)
+	require.True(t, ok, "expected result object")
+
+	return result
+}
+
+func TestServerWithInfo_Instructions(t *testing.T) {
+	server := mcp.NewServer("my-service", "2.1.0", echoTool()).WithInfo(mcp.ServerInfo{
+		Instructions: "Call find first, then search.",
+	})
+
+	result := initializeResult(t, server)
+
+	assert.Equal(t, "Call find first, then search.", result["instructions"])
+	assert.NotContains(t, result["serverInfo"], "instructions", "instructions sit beside serverInfo, not in it")
+}
+
+func TestInitialize_InstructionsOmittedWhenUnset(t *testing.T) {
+	result := initializeResult(t, mcp.NewServer("s", "1", echoTool()))
+
+	assert.NotContains(t, result, "instructions")
+}
+
 func TestToolsList(t *testing.T) {
 	server := mcp.NewServer("s", "1", echoTool(), failTool())
 

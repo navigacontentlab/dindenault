@@ -273,9 +273,16 @@ type Server struct {
 	description string
 	websiteURL  string
 	icons       []Icon
-	tools       []Tool
-	toolMap     map[string]*Tool
-	audit       AuditSink
+	// instructions are sent in the initialize result when set.
+	instructions string
+	tools        []Tool
+	toolMap      map[string]*Tool
+	audit        AuditSink
+	// skills are served when set (WithSkills).
+	skills *Skills
+	// prompts are offered when set (WithPrompts).
+	prompts   []Prompt
+	promptMap map[string]*Prompt
 	// signer signs requestState; nil until WithInputRequired.
 	signer *stateSigner
 }
@@ -298,6 +305,12 @@ type ServerInfo struct {
 	// Icons are optional icons for clients to show next to the server
 	// (spec 2025-11-25).
 	Icons []Icon
+	// Instructions optionally tell the model how to use the server's tools
+	// together: the concepts behind them, which tool to call first, what an
+	// empty result can mean. Clients may add them to the system prompt. They
+	// are sent as the initialize result's instructions (spec 2025-03-26 and
+	// later); server/discover of the stateless revision does not carry them.
+	Instructions string
 }
 
 // Icon is an image a client may show for the server, as in the MCP spec:
@@ -356,6 +369,10 @@ func (s *Server) WithInfo(info ServerInfo) *Server {
 
 	if len(info.Icons) > 0 {
 		s.icons = append([]Icon(nil), info.Icons...)
+	}
+
+	if info.Instructions != "" {
+		s.instructions = info.Instructions
 	}
 
 	return s
@@ -427,6 +444,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case methodToolsCall:
 		s.handleToolsCall(ctx, w, &req, false)
 	default:
+		if s.handlePrompts(ctx, w, &req, false) || s.handleSkills(w, &req, false) {
+			return
+		}
+
 		writeError(w, req.ID, codeMethodNotFound, "Method not found: "+req.Method)
 	}
 }
@@ -454,6 +475,10 @@ func (s *Server) serveModern(
 	case methodToolsCall:
 		s.handleToolsCall(ctx, w, req, true)
 	default:
+		if s.handlePrompts(ctx, w, req, true) || s.handleSkills(w, req, true) {
+			return
+		}
+
 		writeErrorStatus(w, http.StatusNotFound, req.ID, codeMethodNotFound, "Method not found: "+req.Method, nil)
 	}
 }
@@ -468,10 +493,9 @@ func (s *Server) handleInitialize(w http.ResponseWriter, req *jsonRPCRequest) {
 
 	writeResult(w, req.ID, initializeResult{
 		ProtocolVersion: negotiateProtocolVersion(params.ProtocolVersion),
-		Capabilities: serverCapabilities{
-			Tools: &toolsCapability{},
-		},
-		ServerInfo: s.info(),
+		Capabilities:    s.capabilities(),
+		ServerInfo:      s.info(),
+		Instructions:    s.instructions,
 	})
 }
 
@@ -717,13 +741,22 @@ type initializeResult struct {
 	ProtocolVersion string             `json:"protocolVersion"`
 	Capabilities    serverCapabilities `json:"capabilities"`
 	ServerInfo      serverInfo         `json:"serverInfo"`
+	Instructions    string             `json:"instructions,omitempty"`
 }
 
 type serverCapabilities struct {
-	Tools *toolsCapability `json:"tools,omitempty"`
+	Tools     *toolsCapability     `json:"tools,omitempty"`
+	Resources *resourcesCapability `json:"resources,omitempty"`
+	Prompts   *promptsCapability   `json:"prompts,omitempty"`
+	// Extensions declares the extensions the server supports, by identifier.
+	Extensions map[string]any `json:"extensions,omitempty"`
 }
 
 type toolsCapability struct{}
+
+type resourcesCapability struct{}
+
+type promptsCapability struct{}
 
 // serverInfo is the MCP Implementation object. title arrived in the
 // 2025-06-18 spec, and description (to match the MCP registry's server.json),

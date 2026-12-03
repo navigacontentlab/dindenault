@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -141,4 +142,35 @@ func TestWithMCPInputRequired(t *testing.T) {
 
 	assert.False(t, canElicit(t))
 	assert.True(t, canElicit(t, dindenault.WithMCPInputRequired(key, 0)))
+}
+
+func TestWithMCPSkillsAndPrompts_DeclaredWhateverTheOptionOrder(t *testing.T) {
+	skills := mcp.MustParseSkills(fstest.MapFS{
+		"a-skill/SKILL.md": {Data: []byte("---\nname: a-skill\ndescription: Does a thing.\n---\n")},
+	})
+	prompt := mcp.Prompt{Name: "p", Messages: func(context.Context, map[string]string) ([]mcp.PromptMessage, error) {
+		return []mcp.PromptMessage{mcp.UserMessage("hi")}, nil
+	}}
+
+	app := dindenault.New(slog.Default(),
+		dindenault.WithMCPSkills(skills),
+		dindenault.WithMCP("/mcp", noopTool()),
+		dindenault.WithMCPPrompts(prompt),
+	)
+
+	req := httptest.NewRequest(http.MethodPost, "/mcp",
+		strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`))
+	rr := httptest.NewRecorder()
+	app.Registrations()[0].Handler.ServeHTTP(rr, req)
+
+	var resp struct {
+		Result struct {
+			Capabilities map[string]any `json:"capabilities"`
+		} `json:"result"`
+	}
+
+	require.NoError(t, json.NewDecoder(rr.Body).Decode(&resp))
+	assert.Contains(t, resp.Result.Capabilities, "prompts")
+	assert.Contains(t, resp.Result.Capabilities, "resources")
+	assert.Contains(t, resp.Result.Capabilities, "extensions")
 }

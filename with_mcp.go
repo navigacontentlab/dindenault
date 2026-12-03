@@ -153,3 +153,33 @@ func WithMCPServerInfo(info mcp.ServerInfo) Option {
 		a.mcpInfo = info
 	}
 }
+
+// WithMCPSkills makes the MCP servers mounted by WithMCP and WithMCPAuth serve
+// Agent Skills over MCP (extension io.modelcontextprotocol/skills): workflow
+// instructions the model loads when it needs them, read from fsys by
+// mcp.ParseSkills. The option may appear before or after WithMCP/WithMCPAuth.
+//
+//	//go:embed skills
+//	var skillFiles embed.FS
+//
+//	sub, _ := fs.Sub(skillFiles, "skills")
+//	app := dindenault.New(logger,
+//	    dindenault.WithMCPSkills(mcp.MustParseSkills(sub)),
+//	    dindenault.WithMCPAuth("/mcp", logger, imasURL, nil, tools...),
+//	)
+//
+// See mcp.Server.WithSkills.
+func WithMCPSkills(skills mcp.Skills) Option {
+	return func(a *App) {
+		a.mcpSkills = skills
+	}
+}
+
+// WithMCPPrompts makes the MCP servers mounted by WithMCP and WithMCPAuth offer
+// prompts: templates the user picks from the client's menu. The option may
+// appear before or after WithMCP/WithMCPAuth. See mcp.Server.WithPrompts.
+func WithMCPPrompts(prompts ...mcp.Prompt) Option {
+	return func(a *App) {
+		a.mcpPrompts = prompts
+	}
+}
