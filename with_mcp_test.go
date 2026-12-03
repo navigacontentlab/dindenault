@@ -174,3 +174,38 @@ func TestWithMCPSkillsAndPrompts_DeclaredWhateverTheOptionOrder(t *testing.T) {
 	assert.Contains(t, resp.Result.Capabilities, "resources")
 	assert.Contains(t, resp.Result.Capabilities, "extensions")
 }
+
+func TestWithMCPUIResources_ServedWhateverTheOptionOrder(t *testing.T) {
+	const uri = "ui://test/page"
+
+	tool := noopTool()
+	tool.UI = &mcp.ToolUI{ResourceURI: uri}
+
+	app := dindenault.New(slog.Default(),
+		dindenault.WithMCP("/mcp", tool),
+		dindenault.WithMCPUIResources(mcp.UIResource{URI: uri, Name: "page", HTML: "<!DOCTYPE html><html></html>"}),
+	)
+
+	req := httptest.NewRequest(http.MethodPost, "/mcp",
+		strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`))
+	rr := httptest.NewRecorder()
+	app.Registrations()[0].Handler.ServeHTTP(rr, req)
+
+	var resp struct {
+		Result struct {
+			Capabilities struct {
+				Extensions map[string]any `json:"extensions"`
+			} `json:"capabilities"`
+		} `json:"result"`
+	}
+
+	require.NoError(t, json.NewDecoder(rr.Body).Decode(&resp))
+	assert.Contains(t, resp.Result.Capabilities.Extensions, "io.modelcontextprotocol/ui")
+}
+
+func TestWithMCPUIResources_ToolPointingNowherePanics(t *testing.T) {
+	tool := noopTool()
+	tool.UI = &mcp.ToolUI{ResourceURI: "ui://test/missing"}
+
+	assert.Panics(t, func() { dindenault.New(slog.Default(), dindenault.WithMCP("/mcp", tool)) })
+}

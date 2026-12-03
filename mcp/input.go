@@ -117,6 +117,7 @@ func RequireInput(state any, elicitations map[string]Elicitation) error {
 // Input is what a tool handler knows about asking the user on this call.
 type Input struct {
 	canElicit bool
+	ui        bool
 	retry     bool
 	state     json.RawMessage
 	responses map[string]json.RawMessage
@@ -137,6 +138,15 @@ func InputFromContext(ctx context.Context) Input {
 // is of the 2026-07-28 revision, the client declared form elicitation, and
 // the server has a key to sign the state with (WithInputRequired).
 func (in Input) CanElicit() bool { return in.canElicit }
+
+// SupportsUI reports whether the client declared MCP Apps (extension
+// io.modelcontextprotocol/ui with the HTML MIME type) in this request. Only
+// requests of the 2026-07-28 revision carry client capabilities; on older
+// revisions it is false even for a host that shows apps, since a stateless
+// server does not see the initialize request again. A tool's UI is sent
+// either way, and hosts without MCP Apps ignore it, so most handlers need
+// not ask.
+func (in Input) SupportsUI() bool { return in.ui }
 
 // Retry reports whether this call carries a requestState the server signed
 // for this caller, this tool and these arguments, within its TTL.

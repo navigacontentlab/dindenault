@@ -79,11 +79,12 @@ func WithPublicTools(names ...string) AuthOption {
 // HTTP 401 before any tool logic runs.
 //
 // The methods "initialize", "notifications/initialized", "tools/list",
-// "prompts/list" and, for skills (Server.WithSkills), "skills/list",
-// "skills/get", "resources/list" and "resources/read" are exempt from
-// authentication — they carry no user data and agents use them for discovery
-// before a token is available. The only resources a Server serves are its
-// skills' files. "prompts/get" needs a token like "tools/call", since a
+// "prompts/list" and, for skills and MCP Apps pages (Server.WithSkills,
+// Server.WithUIResources), "skills/list", "skills/get", "resources/list" and
+// "resources/read" are exempt from authentication — they carry no user data
+// and agents use them for discovery before a token is available. The only
+// resources a Server serves are its skills' files and its UI pages, which
+// are fixed; a page gets its data from tool results, which need a token. "prompts/get" needs a token like "tools/call", since a
 // prompt's Messages may call services as the user. For MCP clients that log the
 // user in themselves (Claude, VS Code), use WithChallenge instead: it requires
 // a token on every request and answers with the challenge that starts the

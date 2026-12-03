@@ -299,9 +299,17 @@ func (s *Server) capabilities() serverCapabilities {
 		caps.Prompts = &promptsCapability{}
 	}
 
-	if s.skills != nil {
+	if s.skills != nil || len(s.uiResources) > 0 {
 		caps.Resources = &resourcesCapability{}
-		caps.Extensions = map[string]any{extensionSkills: struct{}{}}
+		caps.Extensions = map[string]any{}
+	}
+
+	if s.skills != nil {
+		caps.Extensions[extensionSkills] = struct{}{}
+	}
+
+	if len(s.uiResources) > 0 {
+		caps.Extensions[extensionUI] = struct{}{}
 	}
 
 	return caps
@@ -337,10 +345,11 @@ type resourcesListResult struct {
 }
 
 type resourceContents struct {
-	URI      string  `json:"uri"`
-	MimeType string  `json:"mimeType,omitempty"`
-	Text     *string `json:"text,omitempty"`
-	Blob     []byte  `json:"blob,omitempty"`
+	URI      string         `json:"uri"`
+	MimeType string         `json:"mimeType,omitempty"`
+	Text     *string        `json:"text,omitempty"`
+	Blob     []byte         `json:"blob,omitempty"`
+	Meta     map[string]any `json:"_meta,omitempty"`
 }
 
 type resourcesReadResult struct {
@@ -361,52 +370,49 @@ func cacheFields(modern bool) (string, int, string) {
 	return resultComplete, listTTLMillis, cacheScopePublic
 }
 
-// handleSkills answers the skills and resources methods. It reports false
-// when the method is not one of them or the server has no skills, so the
+// handleSkills answers the skills and resources methods: skill files and
+// MCP Apps pages (WithUIResources) are the server's resources. It reports
+// false when the method is not one of them or the server has neither, so the
 // caller answers "method not found".
 func (s *Server) handleSkills(w http.ResponseWriter, req *jsonRPCRequest, modern bool) bool {
-	if s.skills == nil {
+	if s.skills == nil && len(s.uiResources) == 0 {
 		return false
 	}
 
 	rt, ttl, scope := cacheFields(modern)
 
 	switch req.Method {
-	case methodSkillsList:
-		writeResult(w, req.ID, skillsListResult{ResultType: rt, Skills: s.skills.entries, TTLMillis: ttl, CacheScope: scope})
-	case methodSkillsGet:
-		i, ok := s.skills.byURI[paramURI(req)]
-		if !ok {
-			writeError(w, req.ID, codeInvalidParams, fmt.Sprintf("Unknown skill: %q", paramURI(req)))
-
-			return true
+	case methodSkillsList, methodSkillsGet:
+		if s.skills == nil {
+			return false
 		}
 
-		writeResult(w, req.ID, skillsGetResult{ResultType: rt, Skill: s.skills.entries[i], TTLMillis: ttl, CacheScope: scope})
+		s.handleSkillMethod(w, req, rt, ttl, scope)
 	case methodResourcesList:
-		defs := make([]resourceDefinition, 0, len(s.skills.order))
-		for _, u := range s.skills.order {
-			f := s.skills.files[u]
-			defs = append(defs, resourceDefinition{URI: u, Name: f.name, Description: f.description, MimeType: f.mimeType, Size: len(f.data)})
+		var defs []resourceDefinition
+
+		if s.skills != nil {
+			for _, u := range s.skills.order {
+				f := s.skills.files[u]
+				defs = append(defs, resourceDefinition{URI: u, Name: f.name, Description: f.description, MimeType: f.mimeType, Size: len(f.data)})
+			}
 		}
+
+		defs = append(defs, s.uiResourceDefinitions()...)
 
 		writeResult(w, req.ID, resourcesListResult{ResultType: rt, Resources: defs, TTLMillis: ttl, CacheScope: scope})
 	case methodResourcesRead:
 		uri := paramURI(req)
 
-		f, ok := s.skills.files[uri]
+		c, ok := s.uiResourceContents(uri)
+		if !ok {
+			c, ok = s.skillContents(uri)
+		}
+
 		if !ok {
 			writeError(w, req.ID, codeInvalidParams, fmt.Sprintf("Unknown resource: %q", uri))
 
 			return true
-		}
-
-		c := resourceContents{URI: uri, MimeType: f.mimeType}
-		if f.isText() {
-			text := string(f.data)
-			c.Text = &text
-		} else {
-			c.Blob = bytes.Clone(f.data)
 		}
 
 		writeResult(w, req.ID, resourcesReadResult{ResultType: rt, Contents: []resourceContents{c}, TTLMillis: ttl, CacheScope: scope})
@@ -415,6 +421,46 @@ func (s *Server) handleSkills(w http.ResponseWriter, req *jsonRPCRequest, modern
 	}
 
 	return true
+}
+
+// skillContents is the resources/read contents of a skill file, or false.
+func (s *Server) skillContents(uri string) (resourceContents, bool) {
+	if s.skills == nil {
+		return resourceContents{}, false
+	}
+
+	f, ok := s.skills.files[uri]
+	if !ok {
+		return resourceContents{}, false
+	}
+
+	c := resourceContents{URI: uri, MimeType: f.mimeType}
+	if f.isText() {
+		text := string(f.data)
+		c.Text = &text
+	} else {
+		c.Blob = bytes.Clone(f.data)
+	}
+
+	return c, true
+}
+
+// handleSkillMethod answers skills/list and skills/get.
+func (s *Server) handleSkillMethod(w http.ResponseWriter, req *jsonRPCRequest, rt string, ttl int, scope string) {
+	if req.Method == methodSkillsList {
+		writeResult(w, req.ID, skillsListResult{ResultType: rt, Skills: s.skills.entries, TTLMillis: ttl, CacheScope: scope})
+
+		return
+	}
+
+	i, ok := s.skills.byURI[paramURI(req)]
+	if !ok {
+		writeError(w, req.ID, codeInvalidParams, fmt.Sprintf("Unknown skill: %q", paramURI(req)))
+
+		return
+	}
+
+	writeResult(w, req.ID, skillsGetResult{ResultType: rt, Skill: s.skills.entries[i], TTLMillis: ttl, CacheScope: scope})
 }
 
 func paramURI(req *jsonRPCRequest) string {
