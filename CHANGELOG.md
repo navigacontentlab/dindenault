@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.19.0] - 2026-12-09
+
 ### Added
 - `WithCompression(minSize)` gzips responses for clients that send
   `Accept-Encoding: gzip`, on every registration (Connect, MCP, plain HTTP).
