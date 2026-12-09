@@ -121,6 +121,10 @@ type App struct {
 	corsOptions        *cors.Options
 	prepareOnce        sync.Once
 
+	// compressMinSize is the smallest body WithCompression gzips; 0 means
+	// compression is off.
+	compressMinSize int
+
 	// routePaths holds the lowercased Path of each registration, in the
 	// order of registrations after prepareHandlers has sorted them.
 	routePaths []string
@@ -298,6 +302,12 @@ func (a *App) processRequest(ctx context.Context, req *http.Request) (*lambda.Re
 		}
 
 		reg.Handler.ServeHTTP(w, req)
+
+		if a.compressMinSize > 0 {
+			if err := w.Gzip(a.compressMinSize, lambda.AcceptsGzip(req.Header.Get("Accept-Encoding"))); err != nil {
+				return nil, fmt.Errorf("failed to compress lambda response: %w", err)
+			}
+		}
 
 		resp, err := w.GetLambdaResponse()
 		if err != nil {

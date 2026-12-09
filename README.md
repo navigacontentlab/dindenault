@@ -252,6 +252,28 @@ This approach uses Connect's native compression system, which:
 - Only compresses responses larger than the specified threshold
 - Properly handles content negotiation and all compression headers
 
+### Compressing Every Response
+
+`WithCompression` gzips responses at the Lambda adapter, for every
+registration: Connect, MCP and plain HTTP handlers. A large MCP
+`tools/list` or `resources/read` response shrinks five- to tenfold, which
+keeps it well under the 6 MB Lambda response limit even after base64.
+
+```go
+app := dindenault.New(logger,
+    dindenault.WithCompression(0), // 0: DefaultCompressMinSize (1 KB)
+    dindenault.WithMCP("/mcp", tools...),
+)
+```
+
+A response is compressed only when the client sends
+`Accept-Encoding: gzip`, the body is text-like (text/*, JSON, JavaScript,
+XML, SVG) and at least the minimum size, and gzip makes it smaller. A
+response that already has a `Content-Encoding` (for example from
+`connect.WithCompressMinBytes`) is left alone, as are gRPC, Connect
+streaming and binary protobuf. Leave it off when CloudFront or API Gateway
+in front of the function already compresses.
+
 ### Combining Security and Compression
 
 For handlers requiring both security features and compression:

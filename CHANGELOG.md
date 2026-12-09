@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `WithCompression(minSize)` gzips responses for clients that send
+  `Accept-Encoding: gzip`, on every registration (Connect, MCP, plain HTTP).
+  Only text-like bodies (text/*, JSON, JavaScript, XML, SVG) of at least
+  `minSize` bytes (`DefaultCompressMinSize`, 1 KB, when zero) are compressed,
+  and only when gzip makes them smaller. Responses with their own
+  `Content-Encoding` (Connect's `WithCompressMinBytes`), gRPC, Connect
+  streaming, binary protobuf and `Cache-Control: no-transform` are left
+  alone. Sets `Vary: Accept-Encoding` and weakens a strong `ETag`. Off by
+  default.
+
 ## [1.18.0] - 2026-12-03
 
 ### Added
